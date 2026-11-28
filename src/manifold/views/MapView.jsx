@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { supremeIsthmus, distance, transitSeconds, resolveLocation, formatMmSs } from '../../maps/index.js';
 import { BAR_MOBILITY } from '../../data/barMobility.js';
+import { sliderA11y } from '../accessibility.js';
 
 const MAP = supremeIsthmus;
 const TEAM_COLOR = ['#38bdf8', '#f87171']; // team 0 / team 1
@@ -119,8 +120,8 @@ export default function MapView({ unitsByKey, events, onQueueMove }) {
             </label>
           </div>
           <label className={lbl}>
-            <span className="flex justify-between"><span>pathFactor</span><span className="font-mono text-slate-300">{pathFactor.toFixed(2)}</span></span>
-            <input type="range" min="1" max="2" step="0.05" value={pathFactor}
+            <span className="flex justify-between"><span>Path factor</span><span className="font-mono text-slate-300">{pathFactor.toFixed(2)}</span></span>
+            <input type="range" min="1" max="2" step="0.05" value={pathFactor} {...sliderA11y('pathFactor', pathFactor)}
               onChange={e => setPathFactor(Number(e.target.value))} className="w-full h-1 accent-indigo-500" />
           </label>
           <div className="flex items-baseline justify-between gap-2 font-mono">

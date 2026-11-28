@@ -1,8 +1,10 @@
-import React, { useMemo } from 'react';
+import React, { useId, useMemo } from 'react';
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid,
   Tooltip as RechartsTooltip, ResponsiveContainer, Legend, ReferenceLine,
 } from 'recharts';
+
+import { durationText } from '../accessibility.js';
 
 const MAX_ROI_SLICE = 600;
 
@@ -24,6 +26,7 @@ const HORIZON_Y_LABEL = 'Remaining to Break-Even (s)';
  *   axesByKey     — axis config map (key → { label, range, scale, fmt })
  *   wind, tidal, bp, spotValue, mInc, eInc — current environment/economy values
  *   activeKeys    — Set of unit keys to display
+ *   bestUnit      — current shortest-payback unit with name and roi in seconds
  *   markers       — [ { label, val } ] reference lines on BP axis
  *   roiFrame      — 'unified' | 'energy' | 'metal' | 'economy'
  *   sliceAxis     — which axis is the free (x) axis
@@ -35,9 +38,10 @@ const HORIZON_Y_LABEL = 'Remaining to Break-Even (s)';
 export default function SliceChart({
   unitsByKey, evaluateFast, axesByKey,
   wind, tidal, bp, spotValue, mInc, eInc,
-  activeKeys, markers = [], roiFrame, sliceAxis,
+  activeKeys, markers = [], roiFrame, sliceAxis, bestUnit,
   initialBP, simulation, gameTime, horizonSeconds = Infinity, onCursorChange,
 }) {
+  const summaryId = useId();
   const isQueue   = sliceAxis === 'queue' && simulation != null;
   const isTime    = sliceAxis === 'time';
   const isHorizon = sliceAxis === 'horizon';
@@ -126,7 +130,12 @@ export default function SliceChart({
 
   return (
     <div className="w-full h-full p-4 bg-slate-950 flex flex-col">
-      <div className="flex-1 min-h-0">
+      <p id={summaryId} className="sr-only">
+        {bestUnit
+          ? `Shortest payback at the current settings: ${bestUnit.name}, ${durationText(bestUnit.roi)}.`
+          : 'No displayed unit has a finite payback at the current settings.'}
+      </p>
+      <div className="flex-1 min-h-0" role="img" aria-label="2D Slice chart" aria-describedby={summaryId}>
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data} margin={{ top: 20, right: 30, left: 20, bottom: 20 }}
             onMouseMove={(s) => { if (s?.isTooltipActive && s?.activeLabel != null) onCursorChange?.({ x: Number(s.activeLabel), axis: sliceAxis }); }}
