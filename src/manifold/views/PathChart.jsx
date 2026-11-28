@@ -1,8 +1,9 @@
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState, useEffect, useId } from 'react';
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid,
   Tooltip as RechartsTooltip, ResponsiveContainer, ReferenceDot,
 } from 'recharts';
+import { durationText, handleStripWheel } from '../accessibility.js';
 import { formatMmSs } from '../../maps/index.js';
 import { GitCommit, TrendingUp, AlertTriangle, Activity, Trash2 } from 'lucide-react';
 
@@ -39,6 +40,15 @@ export default function PathChart({
   const dragIdx = useRef(null);
   const stripRef = useRef(null);
   useEffect(() => { if (stripRef.current) stripRef.current.scrollLeft = 0; }, [tapeResetKey]);
+  const summaryId = useId();
+  const queueLength = buildOrder.length + Number(Boolean(trailingStep));
+  const hasQueue = queueLength > 0;
+  useEffect(() => {
+    if (!hasQueue) return;
+    const strip = stripRef.current;
+    strip.addEventListener('wheel', handleStripWheel, { passive: false });
+    return () => strip.removeEventListener('wheel', handleStripWheel);
+  }, [hasQueue]);
   const [dropTarget, setDropTarget] = useState(null);
   const markers = (simulation?.events ?? []).filter(e => MARKER[e.type]);
   const lastMarkerT = markers.reduce((m, e) => Math.max(m, e.t), 0);
@@ -97,7 +107,10 @@ export default function PathChart({
               <span className="italic text-slate-600">hover a marker</span>
             </div>
           )}
-          <div className="flex-1 min-h-0">
+          <p id={summaryId} className="sr-only">
+            {queueLength} queued {queueLength === 1 ? 'step' : 'steps'}. Total time: {durationText(simulation.totalTime)}.
+          </p>
+          <div className="flex-1 min-h-0" role="img" aria-label="Waterfall resource flow chart" aria-describedby={summaryId}>
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={simulation.points} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
                 <defs>
@@ -139,10 +152,9 @@ export default function PathChart({
         </div>
       )}
 
-      {(buildOrder.length > 0 || trailingStep) && (
+      {hasQueue && (
         <div ref={stripRef} className="h-[80px] flex gap-2 overflow-x-auto shrink-0 py-1"
-          style={{ scrollbarWidth: 'none' }}
-          onWheel={(e) => { e.currentTarget.scrollLeft += e.deltaY; }}>
+          style={{ scrollbarWidth: 'none' }}>
           {buildOrder.map((step, idx) => {
             const u = unitsByKey[step.key];
             const isDance = u?.tags?.includes('dance');
@@ -174,6 +186,7 @@ export default function PathChart({
                 <span className="step-label text-[9px] font-black uppercase leading-tight break-words pr-4"
                   style={{ color: u?.hex ?? '#6366f1' }}>{stepLabel}</span>
                 <button
+                  aria-label={`Remove step ${idx + 1}: ${stepLabel}`}
                   onClick={(e) => { e.stopPropagation(); removeStep(idx); }}
                   className="absolute top-1.5 right-1.5 bg-red-500/60 hover:bg-red-500 text-white rounded-full p-0.5 transition-colors"
                 >

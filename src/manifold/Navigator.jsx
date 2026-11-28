@@ -18,6 +18,7 @@ import IntroPanel, { introDismissed } from '../components/IntroPanel.jsx';
 
 import SliceChart  from './views/SliceChart.jsx';
 import PathChart   from './views/PathChart.jsx';
+import { durationText, handleStripWheel, sliderA11y } from './accessibility.js';
 import { RESET_FILTERS } from './filters.js';
 import { useCursor } from './hooks/useCursor.js';
 
@@ -91,11 +92,15 @@ const labelUnit = (unit, env) => {
 const TagFilter = ({ tagFilters, onToggle }) => (
   <div className="p-3 bg-slate-800/40 rounded-xl border border-white/5">
     <p className="text-[9px] font-black text-slate-500 uppercase tracking-widest mb-2">Unit Filter</p>
-    <div className="flex gap-1.5 overflow-x-auto lg:flex-wrap lg:overflow-visible" style={{ scrollbarWidth: 'none' }}>
+    <div className="flex gap-1.5 overflow-x-auto p-1 lg:flex-wrap lg:overflow-visible" style={{ scrollbarWidth: 'none' }}>
       {Object.entries(TAGS).map(([tag, { label, desc }]) => {
         const state = tagFilters[tag] ?? null;
+        const filterState = state === 'yes' ? 'Include matching units' : state === 'no' ? 'Exclude matching units' : 'Any unit';
         return (
           <button key={tag} title={desc} onClick={() => onToggle(tag)}
+            aria-pressed={state !== null}
+            aria-description={`${filterState}. ${desc}`}
+            aria-label={label}
             className={`shrink-0 px-2 py-0.5 rounded-md border text-[9px] font-black uppercase tracking-wider transition-all duration-150 ${TAG_STYLES[state ?? 'null']}`}>
             {state === 'yes' && '✓ '}{state === 'no' && '✗ '}{label}
           </button>
@@ -108,6 +113,11 @@ const TagFilter = ({ tagFilters, onToggle }) => (
 const ConstructionPicker = ({ activeKeys, wind, tidal, spotValue, bp, horizonSeconds, metalToEnergy, buildOrder, addToBuildOrder, setBuildOrder, cursorLabel, danceSeconds, tapeResetKey }) => {
   const stripRef = useRef(null);
   useEffect(() => { if (stripRef.current) stripRef.current.scrollLeft = 0; }, [tapeResetKey]);
+  useEffect(() => {
+    const strip = stripRef.current;
+    strip.addEventListener('wheel', handleStripWheel, { passive: false });
+    return () => strip.removeEventListener('wheel', handleStripWheel);
+  }, []);
   const sorted = useMemo(() => {
     const env = { wind, tidal, spotValue };
     const vm = { metalToEnergy, horizonSeconds };
@@ -146,8 +156,7 @@ const ConstructionPicker = ({ activeKeys, wind, tidal, spotValue, bp, horizonSec
           </button>
         )}
       </div>
-      <div ref={stripRef} className="flex gap-1.5 overflow-x-auto pb-2 px-4 pt-1" style={{ scrollbarWidth: 'none' }}
-        onWheel={e => { e.preventDefault(); e.currentTarget.scrollLeft += e.deltaY; }}>
+      <div ref={stripRef} className="flex gap-1.5 overflow-x-auto pb-2 px-4 pt-1" style={{ scrollbarWidth: 'none' }}>
         {sorted.length === 0 ? (
           <p className="text-[9px] text-slate-700 py-2">No units match filters.</p>
         ) : sorted.map((item, i) => {
@@ -157,8 +166,13 @@ const ConstructionPicker = ({ activeKeys, wind, tidal, spotValue, bp, horizonSec
             : item.isDance ? danceSeconds + 's wait'
             : !isFinite(item.payback) ? '∞'
             : Math.round(item.payback) + 's';
+          const paybackText = !item.feasible ? 'Payback beyond the horizon'
+            : item.isDance ? `Wait ${durationText(danceSeconds)}`
+            : !Number.isFinite(item.payback) ? 'No finite payback'
+            : `Payback ${durationText(item.payback)}`;
           return (
             <button key={item.key}
+              aria-label={`Queue ${item.name}, ${item.label}, ${paybackText}`}
               onClick={() => addToBuildOrder(item.key)}
               title={`${item.name} · ${item.label} · ${paybackStr} · click to queue`}
               className={`flex-shrink-0 w-[80px] rounded-lg px-2 py-1.5 border text-left transition-all hover:scale-105 active:scale-95
@@ -166,7 +180,7 @@ const ConstructionPicker = ({ activeKeys, wind, tidal, spotValue, bp, horizonSec
                   ? 'border-emerald-500/50 bg-emerald-500/10 shadow-[0_0_10px_rgba(16,185,129,0.15)]'
                   : item.feasible
                     ? 'border-white/8 bg-slate-900/60 hover:border-white/20 hover:bg-slate-800/60'
-                    : 'border-white/5 bg-slate-950/60 opacity-40'}`}>
+                    : 'border-white/5 bg-slate-950/60 opacity-40 focus-visible:opacity-100'}`}>
               <div className="flex items-center gap-1 mb-0.5">
                 <div className="w-1.5 h-1.5 rounded-full shrink-0 mt-px" style={{ backgroundColor: item.hex }} />
                 <span className="text-[7px] font-black uppercase truncate leading-tight"
@@ -461,7 +475,7 @@ export default function Navigator() {
                 { id: 'map',       icon: <MapIcon size={12} />,    label: 'Map' },
                 { id: 'table',     icon: <LayoutList size={12} />, label: 'Analysis' },
               ].map(({ id, icon, label }) => (
-                <button key={id} onClick={() => setViewMode(id)}
+                <button key={id} onClick={() => setViewMode(id)} aria-pressed={viewMode === id}
                   className={`flex-1 min-w-[30%] flex items-center justify-center gap-1.5 py-1.5 rounded-md transition-all text-[9px] font-black uppercase tracking-wider
                     ${viewMode === id ? 'bg-white/10 text-white' : 'text-slate-500 hover:text-slate-300'}`}>
                   {icon}<span>{label}</span>
@@ -479,7 +493,7 @@ export default function Navigator() {
                   { id: 'unified', label: 'Infinite' }, { id: 'energy', label: 'E∞' },
                   { id: 'metal',   label: 'M∞' },       { id: 'economy', label: 'Economy' },
                 ].map(({ id, label }) => (
-                  <button key={id} onClick={() => setRoiFrame(id)}
+                  <button key={id} onClick={() => setRoiFrame(id)} aria-pressed={roiFrame === id}
                     className={`py-1 rounded-md text-[9px] font-black uppercase tracking-wider border transition-all
                       ${roiFrame === id ? 'bg-white/10 border-white/20 text-white' : 'border-white/5 text-slate-500 hover:text-slate-300'}`}
                   >{label}</button>
@@ -507,7 +521,8 @@ export default function Navigator() {
                   const cur = viewMode === '3d' ? freeAxis3d : effectiveSliceAxis;
                   const set = viewMode === '3d' ? setFreeAxis3d : setSliceAxis;
                   return (
-                    <button key={id} onClick={() => set(id)}
+                    <button key={id} onClick={() => set(id)} aria-pressed={cur === id}
+                      aria-label={id === 'horizon' ? 'Horizon' : undefined}
                       title={id === 'queue' ? 'ROI trajectory along your planned build order' : undefined}
                       className={`flex-1 py-1 rounded-md text-[9px] font-black uppercase tracking-wider border transition-all
                         ${cur === id
@@ -550,6 +565,7 @@ export default function Navigator() {
                 <span className="font-mono text-[11px] text-white">{horizonSeconds >= 60 ? (horizonSeconds/60).toFixed(0)+'m' : horizonSeconds+'s'}</span>
               </div>
               <input type="range" min="0" max="100" step="1" value={horizonToLog(horizonSeconds)}
+                {...sliderA11y('horizon', horizonSeconds)}
                 onChange={e => setHorizonSeconds(logToHorizon(Number(e.target.value)))}
                 className="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-blue-500" />
             </div>
@@ -559,7 +575,7 @@ export default function Navigator() {
                 <span className="font-mono text-[11px] text-white">{metalToEnergy} E/M</span>
               </div>
               <div className="relative h-5 flex items-center mb-4">
-                <input type="range" min="10" max="200" step="5" value={metalToEnergy}
+                <input type="range" min="10" max="200" step="5" value={metalToEnergy} {...sliderA11y('metalToEnergy', metalToEnergy)}
                   onChange={e => setMetalToEnergy(Number(e.target.value))}
                   className="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-blue-500 relative z-10" />
                 {[{val:58,l:'T2 Makr'},{val:70,l:'T1 Makr'}].map(m => (
@@ -575,10 +591,11 @@ export default function Navigator() {
                 <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-400">Dance</span>
                 <span className="font-mono text-[11px] text-white">{danceSecondsLive === 0 ? 'off' : danceSecondsLive >= 60 ? (danceSecondsLive/60).toFixed(1)+'m' : danceSecondsLive+'s'}</span>
               </div>
-              <input type="range" min="0" max="600" step="5" value={danceSecondsLive}
+              <input type="range" min="0" max="600" step="5" value={danceSecondsLive} {...sliderA11y('dance', danceSecondsLive)}
                 onChange={e => setDanceSecondsLive(Number(e.target.value))}
                 onMouseUp={e => setDanceSeconds(Number(e.target.value))}
                 onTouchEnd={e => setDanceSeconds(Number(e.currentTarget.value))}
+                onKeyUp={e => setDanceSeconds(Number(e.currentTarget.value))}
                 className="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-indigo-500" />
             </div>
           </div>
@@ -587,13 +604,13 @@ export default function Navigator() {
           <div className="p-3 bg-slate-800/40 rounded-xl border border-white/5 space-y-3">
             <p className="text-[9px] font-black text-slate-500 uppercase tracking-widest">Map Conditions</p>
             {[
-              { label: 'Wind',       icon: <Wind size={11}/>,    val: wind,      pickerVal: pickerWind,  set: setWind,      min:0, max:20, step:1,   fmt: v => v+' m/s',            color:'text-emerald-400', accent:'accent-emerald-500',
+              { sliderKey: 'wind', label: 'Wind',       icon: <Wind size={11}/>,    val: wind,      pickerVal: pickerWind,  set: setWind,      min:0, max:20, step:1,   fmt: v => v+' m/s',            color:'text-emerald-400', accent:'accent-emerald-500',
                 marks: [{val:0,l:'no wind'},{val:9,l:'Mariposa'},{val:10,l:'Isthmus'}] },
-              { label: 'Tidal',      icon: <Waves size={11}/>,   val: tidal,     pickerVal: pickerTidal, set: setTidal,     min:0, max:30, step:1,   fmt: v => v+' m/s',            color:'text-cyan-400',    accent:'accent-cyan-500',
+              { sliderKey: 'tidal', label: 'Tidal',      icon: <Waves size={11}/>,   val: tidal,     pickerVal: pickerTidal, set: setTidal,     min:0, max:30, step:1,   fmt: v => v+' m/s',            color:'text-cyan-400',    accent:'accent-cyan-500',
                 marks: [{val:15,l:'Mariposa'},{val:20,l:'20'},{val:21,l:'Isthmus'}] },
-              { label: 'Metal Spot', icon: <Pickaxe size={11}/>, val: spotValue, pickerVal: pickerSpot,  set: setSpotValue, min:0, max:10, step:0.1, fmt: v => v.toFixed(1)+' M/s', color:'text-amber-400',   accent:'accent-amber-500',
+              { sliderKey: 'spot', label: 'Metal Spot', icon: <Pickaxe size={11}/>, val: spotValue, pickerVal: pickerSpot,  set: setSpotValue, min:0, max:10, step:0.1, fmt: v => v.toFixed(1)+' M/s', color:'text-amber-400',   accent:'accent-amber-500',
                 marks: [{val:1.0,l:'1.0'},{val:1.8,l:'1.8'},{val:2.0,l:'2.0'},{val:10,l:'10.0'}] },
-            ].map(({ label, icon, val, pickerVal, set, min, max, step, fmt, color, accent, marks }) => {
+            ].map(({ sliderKey, label, icon, val, pickerVal, set, min, max, step, fmt, color, accent, marks }) => {
               const isCursor = Math.abs(pickerVal - val) > 0.01;
               const initPct  = ((val - min) / (max - min)) * 100;
               return (
@@ -603,7 +620,7 @@ export default function Navigator() {
                     <span className={`font-mono text-[11px] ${isCursor ? 'text-blue-300' : 'text-white'}`}>{fmt(pickerVal)}</span>
                   </div>
                   <div className="relative h-5 flex items-center mb-4">
-                    <input type="range" min={min} max={max} step={step} value={pickerVal}
+                    <input type="range" min={min} max={max} step={step} value={pickerVal} {...sliderA11y(sliderKey, pickerVal)}
                       onChange={e => { set(Number(e.target.value)); setCursorState(null); }}
                       className={`w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer ${accent} relative z-10`} />
                     <div className="absolute inset-y-0 pointer-events-none" style={{ left: `${initPct}%` }}>
@@ -634,7 +651,8 @@ export default function Navigator() {
               </div>
               <div className="relative h-5 flex items-center mb-5 mt-2">
                 <input type="range" min="0" max="100" step="0.1"
-                  value={bpToLog(pickerBP)} onChange={e => { setBP(logToBp(Number(e.target.value))); setCursorState(null); }}
+                  value={bpToLog(pickerBP)} {...sliderA11y('bp', pickerBP)}
+                  onChange={e => { setBP(logToBp(Number(e.target.value))); setCursorState(null); }}
                   className="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-purple-500 z-10 relative" />
                 {markers.map(m => (
                   <div key={m.label} className="absolute top-0 bottom-0 pointer-events-none" style={{ left: `${bpToLog(m.val)}%` }}>
@@ -653,7 +671,7 @@ export default function Navigator() {
                 <span className={`font-mono text-[11px] ${cursorState?.axis === 'mInc' ? 'text-blue-300' : 'text-white'}`}>{pickerMInc <= 0 ? '0' : pickerMInc >= 10 ? Math.round(pickerMInc) : pickerMInc.toFixed(1)} M/s</span>
               </div>
               <div className="relative h-5 flex items-center">
-                <input type="range" min="0" max="100" step="0.5" value={mIncToLog(pickerMInc)}
+                <input type="range" min="0" max="100" step="0.5" value={mIncToLog(pickerMInc)} {...sliderA11y('mInc', pickerMInc)}
                   onChange={e => { setMInc(logToMInc(Number(e.target.value))); setCursorState(null); }}
                   className="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-amber-500 relative z-10" />
                 <div className="absolute inset-y-0 pointer-events-none" style={{ left: `${mIncToLog(mInc)}%` }}>
@@ -667,7 +685,7 @@ export default function Navigator() {
                 <span className={`font-mono text-[11px] ${cursorState?.axis === 'eInc' ? 'text-blue-300' : 'text-white'}`}>{pickerEInc <= 0 ? '0' : pickerEInc >= 1000 ? (pickerEInc/1000).toFixed(1)+'k' : Math.round(pickerEInc)} E/s</span>
               </div>
               <div className="relative h-5 flex items-center mb-4">
-                <input type="range" min="0" max="100" step="0.5" value={eIncToLog(pickerEInc)}
+                <input type="range" min="0" max="100" step="0.5" value={eIncToLog(pickerEInc)} {...sliderA11y('eInc', pickerEInc)}
                   onChange={e => { setEInc(logToEInc(Number(e.target.value))); setCursorState(null); }}
                   className="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-yellow-500 relative z-10" />
                 <div className="absolute inset-y-0 pointer-events-none" style={{ left: `${eIncToLog(eInc)}%` }}>
@@ -704,14 +722,14 @@ export default function Navigator() {
               </div>
               <div className="flex gap-1.5 items-center">
                 <span className="text-[7px] text-slate-600 uppercase w-6 shrink-0">cap</span>
-                <input type="range" min="0" max="100" step="0.5" value={mStoreToLog(mMax)}
+                <input type="range" min="0" max="100" step="0.5" value={mStoreToLog(mMax)} {...sliderA11y('mMax', mMax)}
                   onChange={e => { const v = Math.round(logToMStore(Number(e.target.value))); setMMax(v); setMStart(s => Math.min(s, v)); }}
                   className="flex-1 h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-amber-400" />
               </div>
               <div className="flex gap-1.5 items-center">
                 <span className="text-[7px] text-slate-600 uppercase w-6 shrink-0">fill</span>
                 <div className="flex-1 relative h-5 flex items-center mb-4">
-                  <input type="range" min="0" max="100" step="0.5" value={mStoreToLog(Math.max(0, pickerMStored))}
+                  <input type="range" min="0" max="100" step="0.5" value={mStoreToLog(Math.max(0, pickerMStored))} {...sliderA11y('mStart', Math.max(0, pickerMStored))}
                     onChange={e => { setMStart(Math.min(Math.round(logToMStore(Number(e.target.value))), mMax)); setCursorState(null); }}
                     className="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-amber-300 relative z-10" />
                   <div className="absolute inset-y-0 pointer-events-none" style={{ left: `${mStoreToLog(Math.min(mStart, mMax))}%` }}>
@@ -735,14 +753,14 @@ export default function Navigator() {
               </div>
               <div className="flex gap-1.5 items-center">
                 <span className="text-[7px] text-slate-600 uppercase w-6 shrink-0">cap</span>
-                <input type="range" min="0" max="100" step="0.5" value={eStoreToLog(eMax)}
+                <input type="range" min="0" max="100" step="0.5" value={eStoreToLog(eMax)} {...sliderA11y('eMax', eMax)}
                   onChange={e => { const v = Math.round(logToEStore(Number(e.target.value))); setEMax(v); setEStart(s => Math.min(s, v)); }}
                   className="flex-1 h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-yellow-400" />
               </div>
               <div className="flex gap-1.5 items-center">
                 <span className="text-[7px] text-slate-600 uppercase w-6 shrink-0">fill</span>
                 <div className="flex-1 relative h-5 flex items-center">
-                  <input type="range" min="0" max="100" step="0.5" value={eStoreToLog(Math.max(0, pickerEStored))}
+                  <input type="range" min="0" max="100" step="0.5" value={eStoreToLog(Math.max(0, pickerEStored))} {...sliderA11y('eStart', Math.max(0, pickerEStored))}
                     onChange={e => { setEStart(Math.min(Math.round(logToEStore(Number(e.target.value))), eMax)); setCursorState(null); }}
                     className="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-yellow-300 relative z-10" />
                   <div className="absolute inset-y-0 pointer-events-none" style={{ left: `${eStoreToLog(Math.min(eStart, eMax))}%` }}>
@@ -758,7 +776,7 @@ export default function Navigator() {
             <p className={`text-[9px] font-black uppercase tracking-widest ${simulation ? 'text-indigo-700' : 'text-slate-700'}`}>Dance</p>
             <div>
               <div className="flex justify-between items-center mb-1">
-                <span className={`text-[10px] font-bold uppercase tracking-wider ${simulation ? 'text-indigo-400' : 'text-slate-600'}`}>t =</span>
+                <span className={`text-[10px] font-bold uppercase tracking-wider ${simulation ? 'text-indigo-400' : 'text-slate-600'}`}>Queue time</span>
                 <span className={`font-mono text-[11px] transition-colors ${!simulation ? 'text-slate-700' : (cursorState?.axis === 'time' || cursorState?.axis === 'queue') ? 'text-blue-300' : 'text-white'}`}>
                   {simulation ? `${Math.round(gameTime)}s / ${simulation.totalTime}s` : 'no queue'}
                 </span>
@@ -766,6 +784,7 @@ export default function Navigator() {
               <div className="relative h-5 flex items-center mb-1">
                 <input type="range" min="0" max={simulation?.totalTime ?? 100} step="1"
                   value={simulation ? Math.min(gameTime, simulation.totalTime) : 0}
+                  {...sliderA11y('gameTime', simulation ? Math.min(gameTime, simulation.totalTime) : null)}
                   disabled={!simulation}
                   onChange={e => setGameTime(Number(e.target.value))}
                   className={`w-full h-1 rounded-lg appearance-none relative z-10 ${simulation ? 'bg-slate-700 cursor-pointer accent-indigo-500' : 'bg-slate-800 cursor-not-allowed opacity-30'}`} />
@@ -847,6 +866,7 @@ export default function Navigator() {
                 wind={pickerWind} tidal={pickerTidal} bp={pickerBP} spotValue={pickerSpot}
                 mInc={pickerMInc} eInc={pickerEInc} activeKeys={activeKeys}
                 markers={markers} roiFrame={roiFrame} sliceAxis={effectiveSliceAxis}
+                bestUnit={currentStats.find(unit => Number.isFinite(unit.roi) && !unit.tags?.includes('dance'))}
                 initialBP={simulation ? bp : null}
                 simulation={simulation} gameTime={gameTime}
                 horizonSeconds={horizonSeconds}

@@ -2,14 +2,16 @@ import React from 'react';
 import { Anchor } from 'lucide-react';
 import { POND_ASSUMPTIONS, POND_SEAT_CHOICES, POND_TURTLE_NAME, pondReport, shareGiven } from '../scenarios/pondTurtle.js';
 import { formatMmSs } from '../maps/index.js';
+import { sliderA11y } from '../manifold/accessibility.js';
 
 const btn = 'w-full flex items-center justify-center gap-1.5 py-1.5 rounded-lg bg-indigo-500/10 border border-indigo-500/30 text-[9px] font-black uppercase tracking-wider text-indigo-300 hover:bg-indigo-500/20 transition-colors';
 
-function Slider({ label, field, scenario, onChange, ...range }) {
+function Slider({ field, scenario, onChange, ...range }) {
+  const a11y = sliderA11y(field, scenario[field]);
   return (
     <label className="flex flex-col gap-1 text-[9px] font-black uppercase tracking-widest text-slate-500">
-      <span className="flex justify-between gap-1"><span>{label}</span><span className="font-mono text-slate-300">{scenario[field]}</span></span>
-      <input type="range" {...range} value={scenario[field]}
+      <span className="flex justify-between gap-1"><span>{a11y['aria-label']}</span><span className="font-mono text-slate-300">{scenario[field]}</span></span>
+      <input type="range" {...range} {...a11y} value={scenario[field]}
         onChange={e => onChange({ ...scenario, [field]: Number(e.target.value) })}
         className="w-full h-1 accent-indigo-500" />
     </label>
@@ -48,10 +50,10 @@ export default function ScenarioPanel({ scenario, simulation, onLoad, onChange }
         Seat is an assumption: nearest seat to the lake; Luke to confirm.
       </p>
       <div className="grid grid-cols-2 gap-x-2 gap-y-2.5">
-        <Slider label="Tidals for the front" min={0} max={12} step={1} field="front" scenario={scenario} onChange={onChange} />
-        <Slider label="Tidals for yourself" min={0} max={12} step={1} field="own" scenario={scenario} onChange={onChange} />
-        <Slider label="Tidal E/s (input)" min={5} max={40} step={1} field="tidalEPerSec" scenario={scenario} onChange={onChange} />
-        <Slider label="Metal M/s (input)" min={0} max={40} step={1} field="metalIncome" scenario={scenario} onChange={onChange} />
+        <Slider min={0} max={12} step={1} field="front" scenario={scenario} onChange={onChange} />
+        <Slider min={0} max={12} step={1} field="own" scenario={scenario} onChange={onChange} />
+        <Slider min={5} max={40} step={1} field="tidalEPerSec" scenario={scenario} onChange={onChange} />
+        <Slider min={0} max={40} step={1} field="metalIncome" scenario={scenario} onChange={onChange} />
       </div>
       <p className="text-[10px] text-slate-400 leading-snug">
         Given to the front: {Math.round(shareGiven(scenario) * 100)}% of tidal output. Tidal E/s and metal M/s are unsourced scenario inputs (Needs Luke).
