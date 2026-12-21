@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect, lazy, Suspense } from 'react';
 import { Waves, Wind, Hammer, Zap, Move, Activity, Pickaxe,
-         GitCommit, Trash2, TrendingUp, AlertTriangle, LayoutList, Info, Map as MapIcon } from 'lucide-react';
+         GitCommit, Trash2, TrendingUp, AlertTriangle, LayoutList, Info, Link2, Map as MapIcon } from 'lucide-react';
 
 import { BAR_STATS, TAGS } from '../data/barStats.js';
 import { simulateBuildQueue } from '../econ/simulateBuildQueue.js';
@@ -21,6 +21,7 @@ import PathChart   from './views/PathChart.jsx';
 import { durationText, handleStripWheel, sliderA11y } from './accessibility.js';
 import { RESET_FILTERS } from './filters.js';
 import { useCursor } from './hooks/useCursor.js';
+import { defaultState, decodeState, encodeState } from './urlState.js';
 
 // Three.js is ~half the bundle; load it only when the 3D view is opened.
 const Surface3D = lazy(() => import('./views/Surface3D.jsx'));
@@ -85,6 +86,26 @@ const labelUnit = (unit, env) => {
   if ((unit.mStore ?? 0) > 0 || (unit.eStore ?? 0) > 0) return 'storage';
   if (unit.tags?.includes('georeq')) return 'geo-transition';
   return 'strategic';
+};
+
+// ─── Shareable link (URL hash) ────────────────────────────────────────────────
+
+const HASH_SAVE_DELAY_MS = 300;
+
+/** First-visit defaults overridden by whatever the page's hash carries (never throws). */
+const initialState = () => {
+  let fromHash = {};
+  try { fromHash = decodeState(window.location.hash); } catch { /* bad hash: use defaults */ }
+  return { ...defaultState(), ...fromHash };
+};
+
+/** Replace the hash in place: no history entry, no scroll, no hashchange event. */
+const writeHash = (hash) => {
+  try {
+    const { pathname, search, hash: current } = window.location;
+    if (current.replace(/^#/, '') === hash) return;
+    window.history.replaceState(window.history.state, '', pathname + search + (hash ? '#' + hash : ''));
+  } catch { /* history unavailable (sandboxed frame): sharing just won't persist */ }
 };
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
@@ -205,40 +226,40 @@ const ConstructionPicker = ({ activeKeys, wind, tidal, spotValue, bp, horizonSec
 // ─── Navigator ────────────────────────────────────────────────────────────────
 
 export default function Navigator() {
+  // Defaults (src/manifold/urlState.js), overridden by a shared link's hash.
+  const [init] = useState(initialState);
+
   // ── Game / environment state ──
-  const [wind, setWind]           = useState(8);
-  const [bp, setBP]               = useState(300);
-  const [tidal, setTidal]         = useState(20);
-  const [spotValue, setSpotValue] = useState(1.8);
-  const [mInc, setMInc]           = useState(2.0);
-  const [eInc, setEInc]           = useState(25);
-  const [mMax, setMMax]           = useState(1000);
-  const [eMax, setEMax]           = useState(1000);
-  const [mStart, setMStart]       = useState(1000);
-  const [eStart, setEStart]       = useState(1000);
+  const [wind, setWind]           = useState(init.wind);
+  const [bp, setBP]               = useState(init.bp);
+  const [tidal, setTidal]         = useState(init.tidal);
+  const [spotValue, setSpotValue] = useState(init.spotValue);
+  const [mInc, setMInc]           = useState(init.mInc);
+  const [eInc, setEInc]           = useState(init.eInc);
+  const [mMax, setMMax]           = useState(init.mMax);
+  const [eMax, setEMax]           = useState(init.eMax);
+  const [mStart, setMStart]       = useState(init.mStart);
+  const [eStart, setEStart]       = useState(init.eStart);
 
   // ── View / strategy state ──
-  const [viewMode, setViewMode]           = useState('2d');
-  const [roiFrame, setRoiFrame]           = useState('unified');
-  const [freeAxis3d, setFreeAxis3d]       = useState('wind');
-  const [sliceAxis, setSliceAxis]         = useState('bp');
-  const [horizonSeconds, setHorizonSeconds] = useState(300);
-  const [metalToEnergy, setMetalToEnergy] = useState(70);
-  const [danceSeconds, setDanceSeconds]         = useState(0);
-  const [danceSecondsLive, setDanceSecondsLive] = useState(0);
-  const [tagFilters, setTagFilters]       = useState({
-    ...Object.fromEntries(Object.keys(TAGS).map(k => [k, null])),
-    cortex: 'yes',
-  });
+  const [viewMode, setViewMode]           = useState(init.viewMode);
+  const [roiFrame, setRoiFrame]           = useState(init.roiFrame);
+  const [freeAxis3d, setFreeAxis3d]       = useState(init.freeAxis3d);
+  const [sliceAxis, setSliceAxis]         = useState(init.sliceAxis);
+  const [horizonSeconds, setHorizonSeconds] = useState(init.horizonSeconds);
+  const [metalToEnergy, setMetalToEnergy] = useState(init.metalToEnergy);
+  const [danceSeconds, setDanceSeconds]         = useState(init.danceSeconds);
+  const [danceSecondsLive, setDanceSecondsLive] = useState(init.danceSeconds);
+  const [tagFilters, setTagFilters]       = useState(init.tagFilters);
 
   const [showIntro, setShowIntro] = useState(() => !introDismissed());
 
   // ── Showcase scenario ──
-  const [scenario, setScenario] = useState(null);
+  const [scenario, setScenario] = useState(init.scenario);
 
   // ── Build queue ──
-  const [buildOrder, setBuildOrder] = useState([]);
   const nextBOId = useRef(0);
+  const [buildOrder, setBuildOrder] = useState(() => init.buildOrder.map(step => ({ ...step, id: nextBOId.current++ })));
 
   const addMoveToBuildOrder = (move) =>
     setBuildOrder(prev => [...prev, { type: 'move', id: nextBOId.current++, ...move }]);
@@ -267,16 +288,64 @@ export default function Navigator() {
 
   const toggleTag = (tag) => setTagFilters(prev => ({ ...prev, [tag]: CYCLE[prev[tag] ?? 'null'] }));
 
+  // ── Shareable link: mirror state into the URL hash (debounced replaceState) ──
+  const shareHash = useMemo(() => encodeState({
+    viewMode, roiFrame, sliceAxis, freeAxis3d, wind, tidal, spotValue, bp, mInc, eInc,
+    mMax, eMax, mStart, eStart, horizonSeconds, metalToEnergy, danceSeconds, tagFilters, scenario, buildOrder,
+  }), [viewMode, roiFrame, sliceAxis, freeAxis3d, wind, tidal, spotValue, bp, mInc, eInc,
+       mMax, eMax, mStart, eStart, horizonSeconds, metalToEnergy, danceSeconds, tagFilters, scenario, buildOrder]);
+  const hashTimer = useRef(null);
+  // Reset clears the hash; this holds the post-Reset hash so it is not written straight back.
+  const hashClearedFor = useRef(null);
+  useEffect(() => {
+    if (shareHash === hashClearedFor.current) return;
+    hashClearedFor.current = null;
+    clearTimeout(hashTimer.current);
+    hashTimer.current = setTimeout(() => writeHash(shareHash), HASH_SAVE_DELAY_MS);
+    return () => clearTimeout(hashTimer.current);
+  }, [shareHash]);
+  // A link pasted into this tab only changes the hash: reload so it is read like a fresh visit.
+  useEffect(() => {
+    const onHashChange = () => window.location.reload();
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  const [copyStatus, setCopyStatus] = useState('');
+  const copyTimer = useRef(null);
+  useEffect(() => () => clearTimeout(copyTimer.current), []);
+  const copyLink = async () => {
+    clearTimeout(hashTimer.current);
+    clearTimeout(copyTimer.current);
+    writeHash(shareHash);
+    setCopyStatus(''); // empty first so a repeat copy is announced again
+    let message = 'Link copied';
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+    } catch {
+      message = 'Copy failed: copy the address bar';
+    }
+    copyTimer.current = setTimeout(() => {
+      setCopyStatus(message);
+      copyTimer.current = setTimeout(() => setCopyStatus(''), 2500);
+    }, 50);
+  };
+
   const resetAll = () => {
+    const d = defaultState();
     setScenario(null);
-    setWind(8); setTidal(20); setSpotValue(1.8); setBP(300);
-    setRoiFrame('unified'); setFreeAxis3d('wind'); setSliceAxis('bp');
+    setWind(d.wind); setTidal(d.tidal); setSpotValue(d.spotValue); setBP(d.bp);
+    setRoiFrame(d.roiFrame); setFreeAxis3d(d.freeAxis3d); setSliceAxis(d.sliceAxis);
     setTagFilters({ ...RESET_FILTERS });
     snapToStart();
     setBuildOrder([]);
-    setMInc(2.0); setEInc(25); setMMax(1000); setEMax(1000); setMStart(1000); setEStart(1000);
-    setHorizonSeconds(300); setMetalToEnergy(70);
-    setDanceSeconds(0); setDanceSecondsLive(0);
+    setMInc(d.mInc); setEInc(d.eInc); setMMax(d.mMax); setEMax(d.eMax); setMStart(d.mStart); setEStart(d.eStart);
+    setHorizonSeconds(d.horizonSeconds); setMetalToEnergy(d.metalToEnergy);
+    setDanceSeconds(d.danceSeconds); setDanceSecondsLive(d.danceSeconds);
+    // Reset leaves the view alone, so the post-Reset hash is the defaults + Reset filters + view.
+    clearTimeout(hashTimer.current);
+    hashClearedFor.current = encodeState({ ...d, viewMode, tagFilters: RESET_FILTERS });
+    writeHash('');
   };
 
   // ── Active unit set ──
@@ -393,7 +462,8 @@ export default function Navigator() {
 
   // ── Snap gameTime to queue end whenever a building is added/removed or dance changes ──
   // Skipped when the same render also asked for a snap to the start (showcase load, Reset).
-  const seenResetKey = useRef(0);
+  // A queue loaded from a shared link starts at the tape start, like a showcase load.
+  const seenResetKey = useRef(init.buildOrder.length > 0 ? -1 : 0);
   useEffect(() => {
     const startRequested = seenResetKey.current !== tapeResetKey;
     seenResetKey.current = tapeResetKey;
@@ -436,10 +506,15 @@ export default function Navigator() {
         </h1>
         <p className="text-[8px] text-slate-600 uppercase tracking-widest font-bold">Industrial Analysis v8.0</p>
       </div>
-      <div className="flex gap-1.5">
+      <div className="flex gap-1.5 items-center">
+        <span role="status" className="text-[8px] font-bold uppercase tracking-widest text-emerald-400">{copyStatus}</span>
         <button onClick={() => setShowIntro(true)} aria-label="About this tool"
           className="text-[8px] font-black uppercase tracking-widest text-slate-500 hover:text-slate-300 border border-white/10 px-2 py-1 rounded-lg transition-colors flex items-center gap-1">
           <Info size={9} /> About
+        </button>
+        <button onClick={copyLink} title="Copy a link to this exact view, sliders, filters and build queue"
+          className="text-[8px] font-black uppercase tracking-widest text-slate-500 hover:text-slate-300 border border-white/10 px-2 py-1 rounded-lg transition-colors flex items-center gap-1">
+          <Link2 size={9} /> Copy link
         </button>
         <button onClick={resetAll}
           className="text-[8px] font-black uppercase tracking-widest text-slate-500 hover:text-slate-300 border border-white/10 px-2 py-1 rounded-lg transition-colors">
