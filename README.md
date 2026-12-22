@@ -21,6 +21,19 @@ An interactive map of the economy in [Beyond All Reason](https://www.beyondallre
 - **Map:** Supreme Isthmus with every start seat, named waypoints and a transit calculator (see [Movement & distance](#movement--distance)).
 - **Analysis:** a table ranking every candidate by full simulated evaluation over the planning horizon.
 - **Filters:** faction (Armada / Cortex / Legion), tech level, terrain and unit role.
+- **Share:** the URL always holds your current setup; see [Sharing a link](#sharing-a-link).
+
+## Sharing a link
+
+The view, ROI frame, axes, sliders, unit filters, Pond scenario and build queue are kept in the URL hash, so a refresh keeps your queue. Press **Copy link** (next to Reset) to copy the URL and send it to someone. When they open it, they see the same setup. Only values that differ from the defaults are written, so a fresh visit has a clean URL. **Reset** clears the hash.
+
+Example: `#v=1&view=waterfall&bp=450&wind=12&f=cortex,t1,-georeq&q=CorWind,CorWind,CorMex,CorT1Lab`
+
+- `f` lists the filter chips: `tag` means include and `-tag` means exclude.
+- `q` lists the queue steps. Map steps look like `b.Tidal@pond` (build at a location) or `m.armcroc-pond~seaEntry!enemyBeach` (move from a location, via a waypoint, to a location).
+- `v` is the schema version. The full schema is documented at the top of [`src/manifold/urlState.js`](src/manifold/urlState.js).
+
+Bad or unknown values are skipped one field at a time, so a mangled link still opens with everything else intact.
 
 ## Run it locally
 
